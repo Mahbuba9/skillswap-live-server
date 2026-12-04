@@ -58,6 +58,19 @@ async function run() {
         .toArray();
       res.send(events);
     });
+
+    // Get a single event by its ID
+    app.get("/events/:id", async (req, res) => {
+      const { id } = req.params;
+      if (!ObjectId.isValid(id)) {
+        return res.status(400).send({ message: "Invalid event ID" });
+      }
+      const event = await eventsCollection.findOne({ _id: new ObjectId(id) });
+      if (!event) {
+        return res.status(404).send({ message: "Event not found" });
+      }
+      res.send(event);
+    });
   } catch (error) {
     console.error("MongoDB connection failed:", error.message);
   }

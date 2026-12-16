@@ -60,23 +60,30 @@ async function run() {
       res.send(req.user);
     });
 
-    // Create a new event
-    app.post("/events", async (req, res) => {
-      const event = req.body;
-      const eventDate = new Date(event.eventDate);
+    // Create a new event (logged-in users only)
+    app.post("/events", verifyToken, async (req, res) => {
+      const { title, description, eventType, thumbnail, location, eventDate, seatLimit } =
+        req.body;
+      const date = new Date(eventDate);
 
-      if (!event.title || !event.eventDate || isNaN(eventDate.getTime())) {
-        return res.status(400).send({ message: "Title and a valid date are required" });
+      if (!title || !eventType || !location || !eventDate || isNaN(date.getTime())) {
+        return res.status(400).send({ message: "Please fill in all required fields" });
       }
-      if (eventDate < new Date()) {
+      if (date <= new Date()) {
         return res.status(400).send({ message: "Event date must be in the future" });
       }
 
       const newEvent = {
-        ...event,
-        eventDate,
-        seatLimit: Number(event.seatLimit) || 0,
+        title,
+        description,
+        eventType,
+        thumbnail,
+        location,
+        eventDate: date,
+        seatLimit: Number(seatLimit) || 0,
         joinedCount: 0,
+        creatorEmail: req.user.email, // taken from the token, not the form
+        creatorName: req.user.name,
         createdAt: new Date(),
       };
       const result = await eventsCollection.insertOne(newEvent);

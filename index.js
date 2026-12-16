@@ -2,12 +2,42 @@ import express from "express";
 import cors from "cors";
 import "dotenv/config";
 import { MongoClient, ServerApiVersion, ObjectId } from "mongodb";
+import { createRemoteJWKSet, jwtVerify } from "jose";
 
 const app = express();
 const port = process.env.PORT || 5000;
+const CLIENT_URL = process.env.CLIENT_URL;
 
-app.use(cors({ origin: process.env.CLIENT_URL, credentials: true }));
+app.use(cors({ origin: CLIENT_URL, credentials: true }));
 app.use(express.json());
+
+// Public keys published by BetterAuth on the client
+const JWKS = createRemoteJWKSet(new URL(`${CLIENT_URL}/api/auth/jwks`));
+
+// Checks the "Authorization: Bearer <token>" header
+async function verifyToken(req, res, next) {
+  const authHeader = req.headers.authorization || "";
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : null;
+
+  if (!token) {
+    return res.status(401).send({ message: "Please log in to continue" });
+  }
+
+  try {
+    const { payload } = await jwtVerify(token, JWKS, {
+      issuer: CLIENT_URL,
+      audience: CLIENT_URL,
+    });
+    req.user = {
+      id: payload.sub || payload.id,
+      email: payload.email,
+      name: payload.name,
+    };
+    next();
+  } catch (error) {
+    return res.status(401).send({ message: "Your session has expired. Please log in again." });
+  }
+}
 
 const client = new MongoClient(process.env.MONGODB_URI, {
   serverApi: {
@@ -24,6 +54,11 @@ async function run() {
     const eventsCollection = db.collection("events");
     await db.command({ ping: 1 });
     console.log("Connected to MongoDB");
+
+    // Test route: shows who the token belongs to
+    app.get("/auth/me", verifyToken, (req, res) => {
+      res.send(req.user);
+    });
 
     // Create a new event
     app.post("/events", async (req, res) => {
